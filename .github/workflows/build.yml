@@ -42,13 +42,24 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Generate private source token
+        id: source-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID || secrets.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: FDT-Studio
+          repositories: tapp-flutter
+          permission-contents: read
+
       - name: Checkout private source repository
         uses: actions/checkout@v4
         with:
-          repository: lycorisor/tapp-flutter
-          token: ${{ secrets.PRIVATE_REPO_READ_TOKEN }}
+          repository: FDT-Studio/tapp-flutter
+          token: ${{ steps.source-token.outputs.token }}
           path: source
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
