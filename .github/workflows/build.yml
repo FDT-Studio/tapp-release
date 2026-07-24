@@ -129,8 +129,39 @@ jobs:
         working-directory: source
         shell: bash
         run: |
+          set -euo pipefail
           cd build/macos/Build/Products/Release
-          zip -r tapp-${RELEASE_NAME}-macos.zip *.app
+
+          shopt -s nullglob
+          apps=( *.app )
+          if (( ${#apps[@]} != 1 )); then
+            echo "::error::Expected exactly one macOS .app, found ${#apps[@]}"
+            exit 1
+          fi
+
+          app="${apps[0]}"
+          mpv_link="${app}/Contents/Frameworks/Mpv.framework/Mpv"
+          if [[ ! -L "${mpv_link}" ]]; then
+            echo "::error::Mpv.framework/Mpv is not a symbolic link before packaging"
+            ls -la "${app}/Contents/Frameworks/Mpv.framework"
+            exit 1
+          fi
+
+          archive="tapp-${RELEASE_NAME}-macos.zip"
+          ditto -c -k --sequesterRsrc --keepParent "${app}" "${archive}"
+
+          verify_dir="$(mktemp -d)"
+          trap 'rm -rf "${verify_dir}"' EXIT
+          ditto -x -k "${archive}" "${verify_dir}"
+
+          packaged_mpv_link="${verify_dir}/${app}/Contents/Frameworks/Mpv.framework/Mpv"
+          if [[ ! -L "${packaged_mpv_link}" || ! -f "${packaged_mpv_link}" ]]; then
+            echo "::error::macOS archive did not preserve the Mpv.framework symbolic link"
+            ls -la "${verify_dir}/${app}/Contents/Frameworks/Mpv.framework"
+            exit 1
+          fi
+
+          echo "Verified Mpv.framework symlink: ${packaged_mpv_link} -> $(readlink "${packaged_mpv_link}")"
 
       - name: Compress Windows App
         if: ${{ matrix.target == 'windows' }}
